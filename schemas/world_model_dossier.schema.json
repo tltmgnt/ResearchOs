@@ -39,6 +39,94 @@
         }
       },
       "additionalProperties": false
+    },
+    "campaign_run": {
+      "type": "object",
+      "required": ["campaign_id", "execution_status", "acceptance_status", "protocol_sha256", "dataset_sha256", "split_counts", "seeds", "summary", "researchos_submission_status"],
+      "properties": {
+        "campaign_id": {"enum": ["WMC-01", "WMC-02"]},
+        "execution_status": {"const": "COMPLETED_PREDICTIVE_EXPERIMENT"},
+        "acceptance_status": {"const": "NOT_SCIENTIFICALLY_VALIDATED"},
+        "protocol_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "dataset_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "split_counts": {
+          "type": "object",
+          "required": ["train", "validation", "test"],
+          "properties": {
+            "train": {"type": "integer", "minimum": 1},
+            "validation": {"type": "integer", "minimum": 1},
+            "test": {"type": "integer", "minimum": 1}
+          },
+          "additionalProperties": false
+        },
+        "seeds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["seed", "training_steps", "validation_metrics", "held_out_test_metrics", "action_ablation", "model_artifact"],
+            "properties": {
+              "seed": {"type": "integer"},
+              "training_steps": {"type": "integer", "minimum": 1},
+              "validation_metrics": {"$ref": "#/$defs/latentMetrics"},
+              "held_out_test_metrics": {"$ref": "#/$defs/latentMetrics"},
+              "action_ablation": {
+                "type": "object",
+                "required": ["action_conditioned", "action_ablated", "latent_mse_improvement", "action_conditioning_improves_prediction"],
+                "properties": {
+                  "action_conditioned": {"$ref": "#/$defs/latentMetrics"},
+                  "action_ablated": {"$ref": "#/$defs/latentMetrics"},
+                  "latent_mse_improvement": {"type": "number"},
+                  "action_conditioning_improves_prediction": {"type": "boolean"}
+                },
+                "additionalProperties": false
+              },
+              "model_artifact": {
+                "type": "object",
+                "required": ["sha256"],
+                "properties": {
+                  "path": {"type": "string"},
+                  "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "summary": {
+          "type": "object",
+          "required": ["held_out_latent_mse", "held_out_mean_cosine_similarity", "action_ablation_mse_improvement"],
+          "properties": {
+            "held_out_latent_mse": {"$ref": "#/$defs/meanStd"},
+            "held_out_mean_cosine_similarity": {"$ref": "#/$defs/meanStd"},
+            "action_ablation_mse_improvement": {"$ref": "#/$defs/meanStd"}
+          },
+          "additionalProperties": false
+        },
+        "researchos_submission_status": {"const": "NOT_SUBMITTED"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "$defs": {
+    "latentMetrics": {
+      "type": "object",
+      "required": ["mean_cosine_similarity", "latent_mse", "sample_count"],
+      "properties": {
+        "mean_cosine_similarity": {"type": "number", "minimum": -1, "maximum": 1},
+        "latent_mse": {"type": "number", "minimum": 0},
+        "sample_count": {"type": "integer", "minimum": 1}
+      }
+    },
+    "meanStd": {
+      "type": "object",
+      "required": ["mean", "population_std"],
+      "properties": {
+        "mean": {"type": "number"},
+        "population_std": {"type": "number", "minimum": 0}
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false
