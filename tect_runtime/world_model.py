@@ -229,6 +229,12 @@ def _assess_randomized_uncertainty(causal_run: Mapping[str, Any]) -> list[str]:
     uncertainty = causal_run.get("uncertainty")
     if not isinstance(uncertainty, Mapping):
         return ["CAUSAL_RUN_UNCERTAINTY_MISSING"]
+    exact_limit = uncertainty.get("exact_enumeration_limit")
+    if (
+        isinstance(exact_limit, bool) or not isinstance(exact_limit, int)
+        or not 1 <= exact_limit <= 18
+    ):
+        return ["CAUSAL_RUN_EXACT_ENUMERATION_LIMIT_INVALID"]
 
     def close(actual: Any, expected: float) -> bool:
         return (
@@ -278,7 +284,7 @@ def _assess_randomized_uncertainty(causal_run: Mapping[str, Any]) -> list[str]:
         blockers.append("CAUSAL_RUN_UNCERTAINTY_CONTRACT_INVALID")
     observed_abs = abs(estimate)
     tolerance = 1e-12
-    if n <= 18:
+    if n <= exact_limit:
         extreme_probability = 0.0
         total_probability = 0.0
         for candidate in itertools.product((0, 1), repeat=n):
