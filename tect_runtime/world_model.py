@@ -5,7 +5,9 @@ not mutate TECT claims or promote any epistemic state.
 """
 from __future__ import annotations
 
+import itertools
 import math
+import random
 import re
 from collections.abc import Mapping
 from typing import Any
