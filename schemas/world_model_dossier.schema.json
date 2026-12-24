@@ -17,6 +17,28 @@
       "required": ["status", "reviewer", "artifact_sha256"],
       "properties": {"status": {"const": "REPRODUCED"}, "reviewer": {"type": "string", "minLength": 1}, "artifact_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}},
       "additionalProperties": false
+    },
+    "model_run": {
+      "type": "object",
+      "required": ["engine_schema", "training_steps", "observation_dim", "action_dim", "latent_dim", "held_out_metrics"],
+      "properties": {
+        "engine_schema": {"const": "imia.jepa-inspired-world-model/1.0"},
+        "training_steps": {"type": "integer", "minimum": 1},
+        "observation_dim": {"type": "integer", "minimum": 1},
+        "action_dim": {"type": "integer", "minimum": 1},
+        "latent_dim": {"type": "integer", "minimum": 1},
+        "held_out_metrics": {
+          "type": "object",
+          "required": ["mean_cosine_similarity", "latent_mse", "sample_count"],
+          "properties": {
+            "mean_cosine_similarity": {"type": "number", "minimum": -1, "maximum": 1},
+            "latent_mse": {"type": "number", "minimum": 0},
+            "sample_count": {"type": "integer", "minimum": 1}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false
