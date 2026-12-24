@@ -30,7 +30,7 @@ class WorldModelAssuranceTests(unittest.TestCase):
         dossier["campaign_run"]["dataset_sha256"] = "b" * 64
         dossier["campaign_run"]["seeds"][0]["action_ablation"][
             "action_conditioning_improves_prediction"
-        ] = True
+        ] = False
         result = assess_world_model_dossier(dossier)
         self.assertFalse(result["eligible_for_human_review"])
         self.assertIn("CAMPAIGN_RUN_DATASET_SHA256_MISMATCH", result["blockers"])
