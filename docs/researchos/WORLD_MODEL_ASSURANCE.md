@@ -37,3 +37,9 @@ The executable tect_runtime.world_model.assess_world_model_dossier function retu
 7. Real-world domain validation and separate safety authorization where applicable.
 
 The code and documentation can make the process more rigorous; they cannot manufacture those empirical results.
+
+## IMIA model-run interoperability
+
+IMIA's `LinearJEPAWorldModel.assurance_record(held_out_metrics)` emits the `model_run` object accepted by the optional ResearchOS dossier field. The caller should use metrics from `evaluate()` on a frozen held-out split and place the model's `model_sha256()` at the dossier's top-level `model_sha256` field. The adapter packages reported metrics; it does not prove the split was held out or independently recompute model results.
+
+The current engine is a small linear EMA-target baseline. It is not LeCun's JEPA implementation, a production world model, or evidence of physical understanding.
