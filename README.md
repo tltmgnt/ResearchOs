@@ -53,3 +53,7 @@ agreement and scoped advisory decisions. Includes synthetic tests and a proposed
 blinded pilot; independent empirical validation and live controller integration
 remain outstanding.
 <!-- pea-assurance:end -->
+
+## World-model evidence assurance
+
+The additive [world-model assurance contract](docs/researchos/WORLD_MODEL_ASSURANCE.md) defines a fail-closed dossier completeness gate for the IMIA WMC campaigns. The checker only determines eligibility for human review; it does not mutate TECT claims or promote claim states. Run [tests/test_world_model_assurance.py](tests/test_world_model_assurance.py).
