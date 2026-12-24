@@ -476,7 +476,9 @@
             "interpretation",
             "scientific_claim",
             "independent_reproduction_status",
-            "exact_enumeration_limit"
+            "exact_enumeration_limit",
+            "variance_estimator",
+            "standard_error_interpretation"
           ],
           "properties": {
             "schema": {
@@ -587,6 +589,12 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 18
+            },
+            "variance_estimator": {
+              "const": "UNBIASED_ESTIMATOR_OF_CONSERVATIVE_DESIGN_VARIANCE_BOUND"
+            },
+            "standard_error_interpretation": {
+              "const": "CONSERVATIVE_BOUND_UNDER_DECLARED_BERNOULLI_DESIGN"
             }
           },
           "additionalProperties": false
