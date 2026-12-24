@@ -131,7 +131,68 @@ class WorldModelAssuranceTests(unittest.TestCase):
             "primary_ate_estimator": "HORVITZ_THOMPSON",
             "ate_estimate": 2.0,
             "propensity_diagnostics": {"minimum": 0.5, "maximum": 0.5},
+            "unit_records": [
+                {"unit_id": "u1", "treatment": 0, "outcome": 1.0, "assignment_probability": 0.5},
+                {"unit_id": "u2", "treatment": 1, "outcome": 3.0, "assignment_probability": 0.5},
+                {"unit_id": "u3", "treatment": 0, "outcome": 2.0, "assignment_probability": 0.5},
+                {"unit_id": "u4", "treatment": 1, "outcome": 4.0, "assignment_probability": 0.5},
+            ],
+            "uncertainty": {
+                "schema": "imia.wmc03-causal-uncertainty/1.0",
+                "estimand": "FINITE_SAMPLE_ATE",
+                "estimator": "HORVITZ_THOMPSON",
+                "estimate_recomputed": 2.0,
+                "estimated_variance": 3.75,
+                "standard_error": 1.9364916731037085,
+                "confidence_interval": {
+                    "level": 0.95,
+                    "method": "NORMAL_WALD_APPROXIMATION",
+                    "lower": -1.7954539356449803,
+                    "upper": 5.79545393564498,
+                },
+                "randomization_inference": {
+                    "null": "FISHER_SHARP_NULL_OF_ZERO_EFFECT_FOR_EVERY_UNIT",
+                    "method": "EXACT_FISHER_SHARP_NULL_INDEPENDENT_BERNOULLI",
+                    "two_sided_p_value": 0.625,
+                    "assignments_evaluated": 16,
+                    "monte_carlo_seed": None,
+                    "monte_carlo_draws": None,
+                },
+                "assignment_model": "INDEPENDENT_BERNOULLI_WITH_KNOWN_UNIT_PROBABILITIES",
+                "n_units": 4,
+                "interpretation": "DESIGN_CONDITIONAL; WALD_INTERVAL_IS_APPROXIMATE",
+                "scientific_claim": False,
+                "independent_reproduction_status": "NOT_PERFORMED",
+            },
         }
+
+    def test_researchos_recomputes_wmc03_estimate_and_uncertainty(self):
+        dossier = self.dossier()
+        dossier["campaign_id"] = "WMC-03"
+        dossier["causal_run"] = self.causal_run()
+        result = assess_world_model_dossier(dossier)
+        self.assertTrue(result["eligible_for_human_review"], result["blockers"])
+        self.assertFalse(result["claim_state_promoted"])
+
+    def test_researchos_rejects_forged_ate_and_randomization_p_value(self):
+        dossier = self.dossier()
+        dossier["campaign_id"] = "WMC-03"
+        dossier["causal_run"] = self.causal_run()
+        dossier["causal_run"]["ate_estimate"] = 99.0
+        dossier["causal_run"]["uncertainty"]["randomization_inference"]["two_sided_p_value"] = 0.01
+        result = assess_world_model_dossier(dossier)
+        self.assertFalse(result["eligible_for_human_review"])
+        self.assertIn("CAUSAL_RUN_HT_ESTIMATE_RECOMPUTATION_MISMATCH", result["blockers"])
+        self.assertIn("CAUSAL_RUN_RANDOMIZATION_P_VALUE_MISMATCH", result["blockers"])
+
+    def test_researchos_rejects_duplicate_raw_trial_units(self):
+        dossier = self.dossier()
+        dossier["campaign_id"] = "WMC-03"
+        dossier["causal_run"] = self.causal_run()
+        dossier["causal_run"]["unit_records"][1]["unit_id"] = "u1"
+        result = assess_world_model_dossier(dossier)
+        self.assertFalse(result["eligible_for_human_review"])
+        self.assertIn("CAUSAL_RUN_UNIT_IDS_INVALID", result["blockers"])
 
     def test_bad_digest_fails_closed(self):
         dossier = self.dossier()
