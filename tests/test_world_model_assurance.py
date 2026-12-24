@@ -17,13 +17,41 @@ class WorldModelAssuranceTests(unittest.TestCase):
         self.assertTrue(result["eligible_for_human_review"])
         self.assertFalse(result["claim_state_promoted"])
 
+    def test_campaign_run_interoperates_with_imia_orchestrator_shape(self):
+        dossier = self.dossier()
+        dossier["campaign_run"] = self.campaign_run()
+        result = assess_world_model_dossier(dossier)
+        self.assertTrue(result["eligible_for_human_review"], result["blockers"])
+        self.assertFalse(result["claim_state_promoted"])
+
+    def test_campaign_run_rejects_digest_mismatch_and_flag_mismatch(self):
+        dossier = self.dossier()
+        dossier["campaign_run"] = self.campaign_run()
+        dossier["campaign_run"]["dataset_sha256"] = "b" * 64
+        dossier["campaign_run"]["seeds"][0]["action_ablation"][
+            "action_conditioning_improves_prediction"
+        ] = True
+        result = assess_world_model_dossier(dossier)
+        self.assertFalse(result["eligible_for_human_review"])
+        self.assertIn("CAMPAIGN_RUN_DATASET_SHA256_MISMATCH", result["blockers"])
+        self.assertIn("CAMPAIGN_RUN_SEED_0_ABLATION_FLAG_MISMATCH", result["blockers"])
+
+    def test_duplicate_seeds_fail_closed(self):
+        dossier = self.dossier()
+        run = self.campaign_run()
+        run["seeds"].append(dict(run["seeds"][0]))
+        dossier["campaign_run"] = run
+        result = assess_world_model_dossier(dossier)
+        self.assertFalse(result["eligible_for_human_review"])
+        self.assertIn("CAMPAIGN_RUN_DUPLICATE_SEED", result["blockers"])
+
     def test_invalid_model_run_metrics_fail_closed(self):
         dossier = self.dossier()
         dossier["model_run"] = self.model_run()
         dossier["model_run"]["held_out_metrics"]["latent_mse"] = -0.1
         result = assess_world_model_dossier(dossier)
         self.assertFalse(result["eligible_for_human_review"])
-        self.assertIn("INVALID_HELD_OUT_LATENT_MSE", result["blockers"])
+        self.assertIn("MODEL_RUN_HELD_OUT_INVALID_LATENT_MSE", result["blockers"])
 
     def test_invalid_model_dimensions_fail_closed(self):
         dossier = self.dossier()
@@ -72,6 +100,44 @@ class WorldModelAssuranceTests(unittest.TestCase):
                 "latent_mse": 0.12,
                 "sample_count": 20,
             },
+        }
+
+    @staticmethod
+    def campaign_run():
+        digest = "a" * 64
+        metrics = {
+            "mean_cosine_similarity": 0.75,
+            "latent_mse": 0.12,
+            "sample_count": 10,
+            "training_steps": 10,
+        }
+        seed = {
+            "seed": 11,
+            "training_steps": 10,
+            "validation_metrics": dict(metrics),
+            "held_out_test_metrics": dict(metrics),
+            "action_ablation": {
+                "action_conditioned": dict(metrics),
+                "action_ablated": {**metrics, "latent_mse": 0.2},
+                "latent_mse_improvement": 0.08,
+                "action_conditioning_improves_prediction": True,
+            },
+            "model_artifact": {"path": "seed-11/model.pt", "sha256": digest},
+        }
+        return {
+            "campaign_id": "WMC-02",
+            "execution_status": "COMPLETED_PREDICTIVE_EXPERIMENT",
+            "acceptance_status": "NOT_SCIENTIFICALLY_VALIDATED",
+            "protocol_sha256": digest,
+            "dataset_sha256": digest,
+            "split_counts": {"train": 20, "validation": 10, "test": 10},
+            "seeds": [seed],
+            "summary": {
+                "held_out_latent_mse": {"mean": 0.12, "population_std": 0.0},
+                "held_out_mean_cosine_similarity": {"mean": 0.75, "population_std": 0.0},
+                "action_ablation_mse_improvement": {"mean": 0.08, "population_std": 0.0},
+            },
+            "researchos_submission_status": "NOT_SUBMITTED",
         }
 
     @staticmethod
