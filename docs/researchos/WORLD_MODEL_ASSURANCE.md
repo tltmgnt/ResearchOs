@@ -78,3 +78,9 @@ randomization declaration, the supplied propensities, trial custody, or the
 identification assumptions. The interval remains approximate; the Fisher test
 addresses the sharp null. ResearchOS still requires external reproduction and
 human review before scientific acceptance.
+
+
+The WMC-03 interval uses an estimator of a conservative design-variance upper
+bound, not an unbiased estimator of the exact unobservable HT variance. The
+ResearchOS checker recomputes that same bound from unit records before accepting
+the reported approximate Wald interval.
