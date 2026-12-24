@@ -59,3 +59,22 @@ randomization or propensity values, verify exchangeability, prove positivity in
 the target population, recompute an estimate, validate a negative control, or
 establish a causal mechanism. The dossier remains subject to independent
 reproduction and human review; no TECT state is promoted.
+
+
+## Independent WMC-03 randomized-trial recomputation
+
+For randomized WMC-03 dossiers, the contract now requires unit-level records
+(`unit_id`, assignment, observed outcome, and assignment probability) plus the
+IMIA uncertainty record. The ResearchOS checker independently recalculates the
+Horvitz–Thompson estimate, design-based variance, standard error, approximate
+Wald interval, and Fisher sharp-null randomization p-value from those raw records.
+For small samples it enumerates the independent Bernoulli assignment space; for
+larger samples it replays the declared seeded Monte Carlo procedure.
+
+This is an independent implementation-level recomputation across the IMIA and
+ResearchOS codebases, not an independent experimental replication or independent
+reviewer. It verifies internal arithmetic consistency, not the truth of the
+randomization declaration, the supplied propensities, trial custody, or the
+identification assumptions. The interval remains approximate; the Fisher test
+addresses the sharp null. ResearchOS still requires external reproduction and
+human review before scientific acceptance.
