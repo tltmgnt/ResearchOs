@@ -216,8 +216,7 @@ def _assess_randomized_uncertainty(causal_run: Mapping[str, Any]) -> list[str]:
         for z, y, p in zip(assignments, outcomes, propensities)
     ) / n
     variance = sum(
-        z * (1 - p) * (y / p) ** 2
-        + (1 - z) * p * (y / (1 - p)) ** 2
+        z * (y / p) ** 2 + (1 - z) * (y / (1 - p)) ** 2
         for z, y, p in zip(assignments, outcomes, propensities)
     ) / (n * n)
     standard_error = math.sqrt(max(variance, 0.0))
@@ -275,6 +274,8 @@ def _assess_randomized_uncertainty(causal_run: Mapping[str, Any]) -> list[str]:
         uncertainty.get("schema") != "imia.wmc03-causal-uncertainty/1.0"
         or uncertainty.get("estimand") != "FINITE_SAMPLE_ATE"
         or uncertainty.get("estimator") != "HORVITZ_THOMPSON"
+        or uncertainty.get("variance_estimator") != "UNBIASED_ESTIMATOR_OF_CONSERVATIVE_DESIGN_VARIANCE_BOUND"
+        or uncertainty.get("standard_error_interpretation") != "CONSERVATIVE_BOUND_UNDER_DECLARED_BERNOULLI_DESIGN"
         or uncertainty.get("assignment_model")
         != "INDEPENDENT_BERNOULLI_WITH_KNOWN_UNIT_PROBABILITIES"
         or uncertainty.get("scientific_claim") is not False
