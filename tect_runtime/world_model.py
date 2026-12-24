@@ -156,6 +156,74 @@ def _assess_campaign_run(campaign_run: Any, dossier: Mapping[str, Any]) -> list[
     return blockers
 
 
+
+def _assess_causal_run(causal_run: Any, dossier: Mapping[str, Any]) -> list[str]:
+    blockers: list[str] = []
+    if not isinstance(causal_run, Mapping):
+        return ["CAUSAL_RUN_NOT_OBJECT"]
+    if dossier.get("campaign_id") != "WMC-03":
+        blockers.append("CAUSAL_RUN_CAMPAIGN_ID_MISMATCH")
+    if causal_run.get("schema") != "imia.wmc03-causal-trial-evaluation/1.0":
+        blockers.append("UNSUPPORTED_CAUSAL_RUN_SCHEMA")
+    design = causal_run.get("assignment_design")
+    if design not in {"randomized", "observational"}:
+        blockers.append("CAUSAL_RUN_ASSIGNMENT_DESIGN_INVALID")
+    if causal_run.get("identification_status") != "ASSUMPTION_CONDITIONAL_ESTIMATE":
+        blockers.append("CAUSAL_RUN_IDENTIFICATION_STATUS_INVALID")
+    if causal_run.get("scientific_claim") is not False:
+        blockers.append("CAUSAL_RUN_MUST_NOT_ASSERT_SCIENTIFIC_CLAIM")
+    if causal_run.get("researchos_submission_status") != "NOT_SUBMITTED":
+        blockers.append("CAUSAL_RUN_SUBMISSION_STATUS_INVALID")
+    sample_count = causal_run.get("sample_count")
+    if not _positive_integer(sample_count):
+        blockers.append("CAUSAL_RUN_SAMPLE_COUNT_INVALID")
+    counts = causal_run.get("treatment_counts")
+    if not isinstance(counts, Mapping):
+        blockers.append("CAUSAL_RUN_TREATMENT_COUNTS_INVALID")
+    else:
+        control = counts.get("control")
+        treated = counts.get("treated")
+        if not _positive_integer(control) or not _positive_integer(treated):
+            blockers.append("CAUSAL_RUN_GROUP_COUNTS_INVALID")
+        elif _positive_integer(sample_count) and control + treated != sample_count:
+            blockers.append("CAUSAL_RUN_GROUP_COUNTS_SUM_MISMATCH")
+    estimate = causal_run.get("naive_difference_in_means")
+    if (
+        isinstance(estimate, bool) or not isinstance(estimate, (int, float))
+        or not math.isfinite(estimate)
+    ):
+        blockers.append("CAUSAL_RUN_NAIVE_ESTIMATE_INVALID")
+    assumptions = causal_run.get("assumptions")
+    if not isinstance(assumptions, list) or not assumptions or any(
+        not isinstance(item, str) or not item.strip() for item in assumptions
+    ):
+        blockers.append("CAUSAL_RUN_ASSUMPTIONS_MISSING")
+    diagnostics = causal_run.get("diagnostics")
+    required_diagnostics = (
+        "unique_unit_ids", "both_treatment_arms_present", "finite_observed_outcomes"
+    )
+    if not isinstance(diagnostics, Mapping) or any(
+        diagnostics.get(key) is not True for key in required_diagnostics
+    ):
+        blockers.append("CAUSAL_RUN_DIAGNOSTICS_INCOMPLETE")
+    estimator = causal_run.get("primary_ate_estimator")
+    if estimator is not None:
+        expected = (
+            "HORVITZ_THOMPSON" if design == "randomized"
+            else "STRATIFIED_STANDARDIZATION"
+        )
+        if estimator != expected:
+            blockers.append("CAUSAL_RUN_ESTIMATOR_DESIGN_MISMATCH")
+    ate = causal_run.get("ate_estimate")
+    if ate is not None and (
+        isinstance(ate, bool) or not isinstance(ate, (int, float)) or not math.isfinite(ate)
+    ):
+        blockers.append("CAUSAL_RUN_ATE_ESTIMATE_INVALID")
+    if "counterfactual_prediction" in causal_run and "simulation_oracle" not in causal_run:
+        blockers.append("CAUSAL_RUN_COUNTERFACTUAL_SCORE_WITHOUT_ORACLE")
+    return blockers
+
+
 def assess_world_model_dossier(dossier: Mapping[str, Any]) -> dict[str, Any]:
     required = {
         "schema", "campaign_id", "protocol_sha256", "model_sha256",
@@ -202,6 +270,10 @@ def assess_world_model_dossier(dossier: Mapping[str, Any]) -> dict[str, Any]:
             blockers.append("REPRODUCTION_ARTIFACT_DIGEST_INVALID")
     if "model_run" in dossier:
         blockers.extend(_assess_model_run(dossier["model_run"]))
+    if dossier.get("campaign_id") == "WMC-03" and "causal_run" not in dossier:
+        blockers.append("WMC03_CAUSAL_RUN_REQUIRED")
+    if "causal_run" in dossier:
+        blockers.extend(_assess_causal_run(dossier["causal_run"], dossier))
     if "campaign_run" in dossier:
         blockers.extend(_assess_campaign_run(dossier["campaign_run"], dossier))
     return {
