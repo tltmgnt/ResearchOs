@@ -166,7 +166,7 @@ def _assess_causal_run(causal_run: Any, dossier: Mapping[str, Any]) -> list[str]
     if causal_run.get("schema") != "imia.wmc03-causal-trial-evaluation/1.0":
         blockers.append("UNSUPPORTED_CAUSAL_RUN_SCHEMA")
     design = causal_run.get("assignment_design")
-    if design not in {"randomized", "observational"}:
+    if not isinstance(design, str) or design not in {"randomized", "observational"}:
         blockers.append("CAUSAL_RUN_ASSIGNMENT_DESIGN_INVALID")
     if causal_run.get("identification_status") != "ASSUMPTION_CONDITIONAL_ESTIMATE":
         blockers.append("CAUSAL_RUN_IDENTIFICATION_STATUS_INVALID")
@@ -214,6 +214,27 @@ def _assess_causal_run(causal_run: Any, dossier: Mapping[str, Any]) -> list[str]
         )
         if estimator != expected:
             blockers.append("CAUSAL_RUN_ESTIMATOR_DESIGN_MISMATCH")
+    else:
+        blockers.append("CAUSAL_RUN_ESTIMATOR_MISSING")
+    if design == "randomized":
+        propensity = causal_run.get("propensity_diagnostics")
+        if not isinstance(propensity, Mapping):
+            blockers.append("CAUSAL_RUN_PROPENSITY_DIAGNOSTICS_MISSING")
+        else:
+            minimum = propensity.get("minimum")
+            maximum = propensity.get("maximum")
+            if (
+                isinstance(minimum, bool) or not isinstance(minimum, (int, float))
+                or not math.isfinite(minimum) or not 0 < minimum < 1
+                or isinstance(maximum, bool) or not isinstance(maximum, (int, float))
+                or not math.isfinite(maximum) or not 0 < maximum < 1
+                or minimum > maximum
+            ):
+                blockers.append("CAUSAL_RUN_PROPENSITY_DIAGNOSTICS_INVALID")
+    if design == "observational" and not isinstance(
+        causal_run.get("stratified_adjustment"), Mapping
+    ):
+        blockers.append("CAUSAL_RUN_STRATIFIED_ADJUSTMENT_MISSING")
     ate = causal_run.get("ate_estimate")
     if ate is not None and (
         isinstance(ate, bool) or not isinstance(ate, (int, float)) or not math.isfinite(ate)
