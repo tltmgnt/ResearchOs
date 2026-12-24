@@ -4,16 +4,59 @@ This module assesses dossier completeness for human review. It deliberately does
 not mutate TECT claims or promote any epistemic state.
 """
 from __future__ import annotations
+
+import math
 import re
 from collections.abc import Mapping
 from typing import Any
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
+
+def _positive_integer(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _assess_model_run(model_run: Any) -> list[str]:
+    blockers: list[str] = []
+    if not isinstance(model_run, Mapping):
+        return ["MODEL_RUN_NOT_OBJECT"]
+    if model_run.get("engine_schema") != "imia.jepa-inspired-world-model/1.0":
+        blockers.append("UNSUPPORTED_MODEL_ENGINE_SCHEMA")
+    for field in ("training_steps", "observation_dim", "action_dim", "latent_dim"):
+        if not _positive_integer(model_run.get(field)):
+            blockers.append(f"INVALID_MODEL_RUN_{field.upper()}")
+    metrics = model_run.get("held_out_metrics")
+    if not isinstance(metrics, Mapping):
+        blockers.append("HELD_OUT_METRICS_NOT_OBJECT")
+        return blockers
+    cosine = metrics.get("mean_cosine_similarity")
+    if (
+        isinstance(cosine, bool)
+        or not isinstance(cosine, (int, float))
+        or not math.isfinite(cosine)
+        or not -1.0 <= cosine <= 1.0
+    ):
+        blockers.append("INVALID_HELD_OUT_COSINE_SIMILARITY")
+    mse = metrics.get("latent_mse")
+    if (
+        isinstance(mse, bool)
+        or not isinstance(mse, (int, float))
+        or not math.isfinite(mse)
+        or mse < 0
+    ):
+        blockers.append("INVALID_HELD_OUT_LATENT_MSE")
+    if not _positive_integer(metrics.get("sample_count")):
+        blockers.append("INVALID_HELD_OUT_SAMPLE_COUNT")
+    return blockers
+
+
 def assess_world_model_dossier(dossier: Mapping[str, Any]) -> dict[str, Any]:
-    required = {"schema", "campaign_id", "protocol_sha256", "model_sha256",
-                "dataset_sha256", "held_out_test_trials", "failure_cases",
-                "limitations", "independent_reproduction"}
+    required = {
+        "schema", "campaign_id", "protocol_sha256", "model_sha256",
+        "dataset_sha256", "held_out_test_trials", "failure_cases",
+        "limitations", "independent_reproduction",
+    }
     blockers: list[str] = []
     if not isinstance(dossier, Mapping):
         return {"eligible_for_human_review": False, "blockers": ["DOSSIER_NOT_OBJECT"]}
@@ -52,10 +95,16 @@ def assess_world_model_dossier(dossier: Mapping[str, Any]) -> dict[str, Any]:
         digest = reproduction.get("artifact_sha256")
         if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
             blockers.append("REPRODUCTION_ARTIFACT_DIGEST_INVALID")
+    if "model_run" in dossier:
+        blockers.extend(_assess_model_run(dossier["model_run"]))
     return {
         "eligible_for_human_review": not blockers,
         "blockers": blockers,
         "tect_mutation_performed": False,
         "claim_state_promoted": False,
-        "interpretation": "Eligibility means dossier completeness gates passed; it is not scientific validation, source authentication, or authorization to act.",
+        "interpretation": (
+            "Eligibility means dossier completeness gates passed; it is not scientific "
+            "validation, source authentication, or authorization to act. Model metrics "
+            "are reported values and are not independently recomputed by this checker."
+        ),
     }
