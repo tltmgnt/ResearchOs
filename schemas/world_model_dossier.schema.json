@@ -313,7 +313,9 @@
         "scientific_claim",
         "researchos_submission_status",
         "primary_ate_estimator",
-        "ate_estimate"
+        "ate_estimate",
+        "unit_records",
+        "uncertainty"
       ],
       "properties": {
         "schema": {
@@ -424,6 +426,166 @@
         },
         "counterfactual_prediction": {
           "type": "object"
+        },
+        "unit_records": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": [
+              "unit_id",
+              "treatment",
+              "outcome",
+              "assignment_probability"
+            ],
+            "properties": {
+              "unit_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "treatment": {
+                "type": "integer",
+                "enum": [
+                  0,
+                  1
+                ]
+              },
+              "outcome": {
+                "type": "number"
+              },
+              "assignment_probability": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "uncertainty": {
+          "type": "object",
+          "required": [
+            "schema",
+            "estimand",
+            "estimator",
+            "estimate_recomputed",
+            "estimated_variance",
+            "standard_error",
+            "confidence_interval",
+            "randomization_inference",
+            "assignment_model",
+            "n_units",
+            "interpretation",
+            "scientific_claim",
+            "independent_reproduction_status"
+          ],
+          "properties": {
+            "schema": {
+              "const": "imia.wmc03-causal-uncertainty/1.0"
+            },
+            "estimand": {
+              "const": "FINITE_SAMPLE_ATE"
+            },
+            "estimator": {
+              "const": "HORVITZ_THOMPSON"
+            },
+            "estimate_recomputed": {
+              "type": "number"
+            },
+            "estimated_variance": {
+              "type": "number",
+              "minimum": 0
+            },
+            "standard_error": {
+              "type": "number",
+              "minimum": 0
+            },
+            "confidence_interval": {
+              "type": "object",
+              "required": [
+                "level",
+                "method",
+                "lower",
+                "upper"
+              ],
+              "properties": {
+                "level": {
+                  "const": 0.95
+                },
+                "method": {
+                  "const": "NORMAL_WALD_APPROXIMATION"
+                },
+                "lower": {
+                  "type": "number"
+                },
+                "upper": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            },
+            "randomization_inference": {
+              "type": "object",
+              "required": [
+                "null",
+                "method",
+                "two_sided_p_value",
+                "assignments_evaluated",
+                "monte_carlo_seed",
+                "monte_carlo_draws"
+              ],
+              "properties": {
+                "null": {
+                  "const": "FISHER_SHARP_NULL_OF_ZERO_EFFECT_FOR_EVERY_UNIT"
+                },
+                "method": {
+                  "enum": [
+                    "EXACT_FISHER_SHARP_NULL_INDEPENDENT_BERNOULLI",
+                    "MONTE_CARLO_FISHER_SHARP_NULL_INDEPENDENT_BERNOULLI"
+                  ]
+                },
+                "two_sided_p_value": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "assignments_evaluated": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "monte_carlo_seed": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "monte_carlo_draws": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "assignment_model": {
+              "const": "INDEPENDENT_BERNOULLI_WITH_KNOWN_UNIT_PROBABILITIES"
+            },
+            "n_units": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "interpretation": {
+              "const": "DESIGN_CONDITIONAL; WALD_INTERVAL_IS_APPROXIMATE"
+            },
+            "scientific_claim": {
+              "const": false
+            },
+            "independent_reproduction_status": {
+              "const": "NOT_PERFORMED"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false,
