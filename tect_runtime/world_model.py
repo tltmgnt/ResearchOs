@@ -159,6 +159,174 @@ def _assess_campaign_run(campaign_run: Any, dossier: Mapping[str, Any]) -> list[
 
 
 
+
+
+def _assess_randomized_uncertainty(causal_run: Mapping[str, Any]) -> list[str]:
+    """Independently recompute randomized WMC-03 estimates and diagnostics."""
+    blockers: list[str] = []
+    records = causal_run.get("unit_records")
+    if not isinstance(records, list) or len(records) < 2:
+        return ["CAUSAL_RUN_UNIT_RECORDS_MISSING"]
+    ids: set[str] = set()
+    assignments: list[int] = []
+    outcomes: list[float] = []
+    propensities: list[float] = []
+    for index, record in enumerate(records):
+        if not isinstance(record, Mapping):
+            blockers.append(f"CAUSAL_RUN_UNIT_RECORD_{index}_INVALID")
+            continue
+        unit_id = record.get("unit_id")
+        treatment = record.get("treatment")
+        outcome = record.get("outcome")
+        propensity = record.get("assignment_probability")
+        if not isinstance(unit_id, str) or not unit_id.strip() or unit_id in ids:
+            blockers.append("CAUSAL_RUN_UNIT_IDS_INVALID")
+        else:
+            ids.add(unit_id)
+        if isinstance(treatment, bool) or not isinstance(treatment, int) or treatment not in (0, 1):
+            blockers.append("CAUSAL_RUN_UNIT_TREATMENT_INVALID")
+        if (
+            isinstance(outcome, bool) or not isinstance(outcome, (int, float))
+            or not math.isfinite(outcome)
+        ):
+            blockers.append("CAUSAL_RUN_UNIT_OUTCOME_INVALID")
+        if (
+            isinstance(propensity, bool) or not isinstance(propensity, (int, float))
+            or not math.isfinite(propensity) or not 0 < propensity < 1
+        ):
+            blockers.append("CAUSAL_RUN_UNIT_PROPENSITY_INVALID")
+        if (
+            isinstance(treatment, int) and not isinstance(treatment, bool)
+            and treatment in (0, 1)
+            and isinstance(outcome, (int, float)) and not isinstance(outcome, bool)
+            and math.isfinite(outcome)
+            and isinstance(propensity, (int, float)) and not isinstance(propensity, bool)
+            and math.isfinite(propensity) and 0 < propensity < 1
+        ):
+            assignments.append(treatment)
+            outcomes.append(float(outcome))
+            propensities.append(float(propensity))
+    if blockers:
+        return blockers
+    n = len(records)
+    if len(assignments) != n or not {0, 1}.issubset(set(assignments)):
+        return ["CAUSAL_RUN_UNIT_ARMS_INVALID"]
+    estimate = sum(
+        z * y / p - (1 - z) * y / (1 - p)
+        for z, y, p in zip(assignments, outcomes, propensities)
+    ) / n
+    variance = sum(
+        z * (1 - p) * (y / p) ** 2
+        + (1 - z) * p * (y / (1 - p)) ** 2
+        for z, y, p in zip(assignments, outcomes, propensities)
+    ) / (n * n)
+    standard_error = math.sqrt(max(variance, 0.0))
+    lower = estimate - 1.959963984540054 * standard_error
+    upper = estimate + 1.959963984540054 * standard_error
+    treated = [y for z, y in zip(assignments, outcomes) if z == 1]
+    control = [y for z, y in zip(assignments, outcomes) if z == 0]
+    naive = sum(treated) / len(treated) - sum(control) / len(control)
+    uncertainty = causal_run.get("uncertainty")
+    if not isinstance(uncertainty, Mapping):
+        return ["CAUSAL_RUN_UNCERTAINTY_MISSING"]
+
+    def close(actual: Any, expected: float) -> bool:
+        return (
+            isinstance(actual, (int, float)) and not isinstance(actual, bool)
+            and math.isfinite(actual)
+            and math.isclose(float(actual), expected, rel_tol=1e-10, abs_tol=1e-10)
+        )
+
+    if not close(causal_run.get("ate_estimate"), estimate):
+        blockers.append("CAUSAL_RUN_HT_ESTIMATE_RECOMPUTATION_MISMATCH")
+    if not close(causal_run.get("naive_difference_in_means"), naive):
+        blockers.append("CAUSAL_RUN_NAIVE_ESTIMATE_RECOMPUTATION_MISMATCH")
+    if not close(uncertainty.get("estimate_recomputed"), estimate):
+        blockers.append("CAUSAL_RUN_UNCERTAINTY_ESTIMATE_MISMATCH")
+    if not close(uncertainty.get("estimated_variance"), variance):
+        blockers.append("CAUSAL_RUN_VARIANCE_RECOMPUTATION_MISMATCH")
+    if not close(uncertainty.get("standard_error"), standard_error):
+        blockers.append("CAUSAL_RUN_STANDARD_ERROR_MISMATCH")
+    if uncertainty.get("n_units") != n:
+        blockers.append("CAUSAL_RUN_UNCERTAINTY_SAMPLE_COUNT_MISMATCH")
+    interval = uncertainty.get("confidence_interval")
+    if not isinstance(interval, Mapping) or not (
+        close(interval.get("lower"), lower) and close(interval.get("upper"), upper)
+    ):
+        blockers.append("CAUSAL_RUN_CONFIDENCE_INTERVAL_MISMATCH")
+    propensity_summary = causal_run.get("propensity_diagnostics")
+    if isinstance(propensity_summary, Mapping) and not (
+        close(propensity_summary.get("minimum"), min(propensities))
+        and close(propensity_summary.get("maximum"), max(propensities))
+    ):
+        blockers.append("CAUSAL_RUN_PROPENSITY_SUMMARY_MISMATCH")
+
+    inference = uncertainty.get("randomization_inference")
+    if not isinstance(inference, Mapping):
+        blockers.append("CAUSAL_RUN_RANDOMIZATION_INFERENCE_MISSING")
+        return blockers
+    if (
+        uncertainty.get("schema") != "imia.wmc03-causal-uncertainty/1.0"
+        or uncertainty.get("estimand") != "FINITE_SAMPLE_ATE"
+        or uncertainty.get("estimator") != "HORVITZ_THOMPSON"
+        or uncertainty.get("assignment_model")
+        != "INDEPENDENT_BERNOULLI_WITH_KNOWN_UNIT_PROBABILITIES"
+        or uncertainty.get("scientific_claim") is not False
+        or uncertainty.get("independent_reproduction_status") != "NOT_PERFORMED"
+        or inference.get("null") != "FISHER_SHARP_NULL_OF_ZERO_EFFECT_FOR_EVERY_UNIT"
+    ):
+        blockers.append("CAUSAL_RUN_UNCERTAINTY_CONTRACT_INVALID")
+    observed_abs = abs(estimate)
+    tolerance = 1e-12
+    if n <= 18:
+        extreme_probability = 0.0
+        total_probability = 0.0
+        for candidate in itertools.product((0, 1), repeat=n):
+            probability = math.prod(
+                p if z else 1.0 - p for z, p in zip(candidate, propensities)
+            )
+            statistic = sum(
+                z * y / p - (1 - z) * y / (1 - p)
+                for z, y, p in zip(candidate, outcomes, propensities)
+            ) / n
+            total_probability += probability
+            if abs(statistic) + tolerance >= observed_abs:
+                extreme_probability += probability
+        p_value = min(1.0, extreme_probability / total_probability)
+        if inference.get("method") != "EXACT_FISHER_SHARP_NULL_INDEPENDENT_BERNOULLI":
+            blockers.append("CAUSAL_RUN_RANDOMIZATION_METHOD_MISMATCH")
+        if inference.get("assignments_evaluated") != 2 ** n:
+            blockers.append("CAUSAL_RUN_RANDOMIZATION_ENUMERATION_COUNT_MISMATCH")
+        if inference.get("monte_carlo_seed") is not None or inference.get("monte_carlo_draws") is not None:
+            blockers.append("CAUSAL_RUN_EXACT_TEST_HAS_MONTE_CARLO_FIELDS")
+    else:
+        draws = inference.get("monte_carlo_draws")
+        seed = inference.get("monte_carlo_seed")
+        if (
+            inference.get("method") != "MONTE_CARLO_FISHER_SHARP_NULL_INDEPENDENT_BERNOULLI"
+            or not _positive_integer(draws)
+            or isinstance(seed, bool) or not isinstance(seed, int)
+        ):
+            blockers.append("CAUSAL_RUN_MONTE_CARLO_CONFIGURATION_INVALID")
+            return blockers
+        rng = random.Random(seed)
+        extreme_count = 0
+        for _ in range(draws):
+            candidate = [1 if rng.random() < p else 0 for p in propensities]
+            statistic = sum(
+                z * y / p - (1 - z) * y / (1 - p)
+                for z, y, p in zip(candidate, outcomes, propensities)
+            ) / n
+            if abs(statistic) + tolerance >= observed_abs:
+                extreme_count += 1
+        p_value = (extreme_count + 1) / (draws + 1)
+        if inference.get("assignments_evaluated") != draws:
+            blockers.append("CAUSAL_RUN_MONTE_CARLO_DRAW_COUNT_MISMATCH")
+    if not close(inference.get("two_sided_p_value"), p_value):
+        blockers.append("CAUSAL_RUN_RANDOMIZATION_P_VALUE_MISMATCH")
+    return blockers
+
+
 def _assess_causal_run(causal_run: Any, dossier: Mapping[str, Any]) -> list[str]:
     blockers: list[str] = []
     if not isinstance(causal_run, Mapping):
@@ -219,6 +387,7 @@ def _assess_causal_run(causal_run: Any, dossier: Mapping[str, Any]) -> list[str]
     else:
         blockers.append("CAUSAL_RUN_ESTIMATOR_MISSING")
     if design == "randomized":
+        blockers.extend(_assess_randomized_uncertainty(causal_run))
         propensity = causal_run.get("propensity_diagnostics")
         if not isinstance(propensity, Mapping):
             blockers.append("CAUSAL_RUN_PROPENSITY_DIAGNOSTICS_MISSING")
