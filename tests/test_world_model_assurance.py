@@ -75,6 +75,64 @@ class WorldModelAssuranceTests(unittest.TestCase):
         self.assertFalse(result["eligible_for_human_review"])
         self.assertIn("MISSING_FAILURE_CASES", result["blockers"])
 
+    def test_wmc03_causal_run_is_eligible_only_as_conditional_evidence(self):
+        dossier = self.dossier()
+        dossier["campaign_id"] = "WMC-03"
+        dossier["causal_run"] = self.causal_run()
+        result = assess_world_model_dossier(dossier)
+        self.assertTrue(result["eligible_for_human_review"], result["blockers"])
+        self.assertFalse(result["claim_state_promoted"])
+
+    def test_wmc03_requires_causal_run_and_rejects_overclaim(self):
+        dossier = self.dossier()
+        dossier["campaign_id"] = "WMC-03"
+        result = assess_world_model_dossier(dossier)
+        self.assertFalse(result["eligible_for_human_review"])
+        self.assertIn("WMC03_CAUSAL_RUN_REQUIRED", result["blockers"])
+        dossier["causal_run"] = self.causal_run()
+        dossier["causal_run"]["scientific_claim"] = True
+        result = assess_world_model_dossier(dossier)
+        self.assertFalse(result["eligible_for_human_review"])
+        self.assertIn("CAUSAL_RUN_MUST_NOT_ASSERT_SCIENTIFIC_CLAIM", result["blockers"])
+
+    def test_wmc03_rejects_group_count_and_estimator_mismatch(self):
+        dossier = self.dossier()
+        dossier["campaign_id"] = "WMC-03"
+        dossier["causal_run"] = self.causal_run()
+        dossier["causal_run"]["treatment_counts"]["treated"] = 9
+        dossier["causal_run"]["primary_ate_estimator"] = "STRATIFIED_STANDARDIZATION"
+        result = assess_world_model_dossier(dossier)
+        self.assertFalse(result["eligible_for_human_review"])
+        self.assertIn("CAUSAL_RUN_GROUP_COUNTS_SUM_MISMATCH", result["blockers"])
+        self.assertIn("CAUSAL_RUN_ESTIMATOR_DESIGN_MISMATCH", result["blockers"])
+
+    @staticmethod
+    def causal_run():
+        return {
+            "schema": "imia.wmc03-causal-trial-evaluation/1.0",
+            "assignment_design": "randomized",
+            "sample_count": 4,
+            "treatment_counts": {"control": 2, "treated": 2},
+            "naive_difference_in_means": 2.0,
+            "identification_status": "ASSUMPTION_CONDITIONAL_ESTIMATE",
+            "assumptions": [
+                "Consistency",
+                "No interference",
+                "Positivity",
+                "Random assignment with correct probabilities",
+            ],
+            "diagnostics": {
+                "unique_unit_ids": True,
+                "both_treatment_arms_present": True,
+                "finite_observed_outcomes": True,
+            },
+            "scientific_claim": False,
+            "researchos_submission_status": "NOT_SUBMITTED",
+            "primary_ate_estimator": "HORVITZ_THOMPSON",
+            "ate_estimate": 2.0,
+            "propensity_diagnostics": {"minimum": 0.5, "maximum": 0.5},
+        }
+
     def test_bad_digest_fails_closed(self):
         dossier = self.dossier()
         dossier["model_sha256"] = "bad"
