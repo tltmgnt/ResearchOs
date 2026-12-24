@@ -53,3 +53,23 @@ agreement and scoped advisory decisions. Includes synthetic tests and a proposed
 blinded pilot; independent empirical validation and live controller integration
 remain outstanding.
 <!-- pea-assurance:end -->
+
+## World-model evidence assurance
+
+The additive [world-model assurance contract](docs/researchos/WORLD_MODEL_ASSURANCE.md) defines a fail-closed dossier completeness gate for the IMIA WMC campaigns. The checker only determines eligibility for human review; it does not mutate TECT claims or promote claim states. Run [tests/test_world_model_assurance.py](tests/test_world_model_assurance.py).
+
+
+### WMC-03 causal-trial assurance
+
+The world-model dossier schema and fail-closed checker also support IMIA WMC-03
+causal-trial records. The checker requires explicit design assumptions,
+treatment-arm counts, estimator/design consistency, diagnostics, and a
+non-claiming / not-submitted status. Completeness does not authenticate the
+experimental design or establish causality.
+
+
+For randomized WMC-03 records, ResearchOS also independently recomputes the
+Horvitz–Thompson estimate, design-based variance, approximate confidence
+interval, and Fisher sharp-null randomization p-value from the raw unit-level
+trial data. This is cross-repository arithmetic reproduction, not independent
+experimental replication or proof that the declared design assumptions hold.
