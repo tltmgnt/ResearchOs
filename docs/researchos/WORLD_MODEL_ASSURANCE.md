@@ -20,7 +20,7 @@ References:
 
 The machine-readable schema is schemas/world_model_dossier.schema.json. The dossier binds campaign ID and frozen protocol SHA-256; model artifact SHA-256 and dataset SHA-256; held-out test trial identifiers and records; explicit failure-case list, including an empty list when none were observed; limitations; and independent reproduction status, reviewer identifier and reproduction artifact digest.
 
-The current gate checks structure and digest format only. It does not fetch artifacts, authenticate signers, independently recompute hashes from source objects, assess reviewer independence, or validate scientific methods.
+An optional `model_run` object records the IMIA JEPA-inspired engine schema, positive training-step count, observation/action/latent dimensions, and held-out cosine similarity, latent MSE, and sample count. This gives reviewers a typed record of the reported training run and metrics. The checker validates structure and numeric ranges only; it does not recompute metrics, inspect checkpoint bytes, authenticate the model/dataset/protocol digests, prove data partition isolation, or assess reviewer independence.
 
 ## Fail-closed review eligibility
 
