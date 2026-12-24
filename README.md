@@ -66,3 +66,10 @@ causal-trial records. The checker requires explicit design assumptions,
 treatment-arm counts, estimator/design consistency, diagnostics, and a
 non-claiming / not-submitted status. Completeness does not authenticate the
 experimental design or establish causality.
+
+
+For randomized WMC-03 records, ResearchOS also independently recomputes the
+Horvitz–Thompson estimate, design-based variance, approximate confidence
+interval, and Fisher sharp-null randomization p-value from the raw unit-level
+trial data. This is cross-repository arithmetic reproduction, not independent
+experimental replication or proof that the declared design assumptions hold.
