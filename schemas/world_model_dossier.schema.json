@@ -475,7 +475,8 @@
             "n_units",
             "interpretation",
             "scientific_claim",
-            "independent_reproduction_status"
+            "independent_reproduction_status",
+            "exact_enumeration_limit"
           ],
           "properties": {
             "schema": {
@@ -581,6 +582,11 @@
             },
             "independent_reproduction_status": {
               "const": "NOT_PERFORMED"
+            },
+            "exact_enumeration_limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 18
             }
           },
           "additionalProperties": false
