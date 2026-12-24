@@ -160,6 +160,7 @@ class WorldModelAssuranceTests(unittest.TestCase):
                 },
                 "assignment_model": "INDEPENDENT_BERNOULLI_WITH_KNOWN_UNIT_PROBABILITIES",
                 "n_units": 4,
+                "exact_enumeration_limit": 18,
                 "interpretation": "DESIGN_CONDITIONAL; WALD_INTERVAL_IS_APPROXIMATE",
                 "scientific_claim": False,
                 "independent_reproduction_status": "NOT_PERFORMED",
