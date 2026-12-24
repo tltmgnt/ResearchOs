@@ -311,7 +311,9 @@
         "assumptions",
         "diagnostics",
         "scientific_claim",
-        "researchos_submission_status"
+        "researchos_submission_status",
+        "primary_ate_estimator",
+        "ate_estimate"
       ],
       "properties": {
         "schema": {
@@ -395,7 +397,24 @@
           "type": "number"
         },
         "propensity_diagnostics": {
-          "type": "object"
+          "type": "object",
+          "required": [
+            "minimum",
+            "maximum"
+          ],
+          "properties": {
+            "minimum": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            },
+            "maximum": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            }
+          },
+          "additionalProperties": false
         },
         "stratified_adjustment": {
           "type": "object"
@@ -407,7 +426,43 @@
           "type": "object"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "assignment_design": {
+                "const": "randomized"
+              }
+            },
+            "required": [
+              "assignment_design"
+            ]
+          },
+          "then": {
+            "required": [
+              "propensity_diagnostics"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "assignment_design": {
+                "const": "observational"
+              }
+            },
+            "required": [
+              "assignment_design"
+            ]
+          },
+          "then": {
+            "required": [
+              "stratified_adjustment"
+            ]
+          }
+        }
+      ]
     }
   },
   "$defs": {
