@@ -41,3 +41,21 @@ The executable tect_runtime.world_model.assess_world_model_dossier function retu
 7. Real-world domain validation and separate safety authorization where applicable.
 
 The code and documentation can make the process more rigorous; they cannot manufacture those empirical results.
+
+
+## WMC-03 causal-trial dossier extension
+
+For `campaign_id: WMC-03`, the dossier schema requires a `causal_run`
+object matching IMIA's `imia.wmc03-causal-trial-evaluation/1.0` output.
+ResearchOS checks the declared randomized/observational design, non-empty
+assumption list, sample and treatment-arm counts, estimator/design consistency,
+diagnostic flags, finite reported estimates, and the explicit
+`scientific_claim=false` / `researchos_submission_status=NOT_SUBMITTED`
+boundary. Counterfactual prediction scores are rejected unless a synthetic
+potential-outcome oracle is included.
+
+These checks establish structural completeness only. They do not authenticate
+randomization or propensity values, verify exchangeability, prove positivity in
+the target population, recompute an estimate, validate a negative control, or
+establish a causal mechanism. The dossier remains subject to independent
+reproduction and human review; no TECT state is promoted.
