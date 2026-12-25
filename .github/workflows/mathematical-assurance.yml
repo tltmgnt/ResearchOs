@@ -1,0 +1,39 @@
+name: Mathematical assurance gate
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "tect_runtime/mathematical_assurance.py"
+      - "tests/test_mathematical_assurance.py"
+      - "schemas/mathematical_claim.schema.json"
+      - "docs/researchos/MATHEMATICAL_ASSURANCE_GATE.md"
+      - ".github/workflows/mathematical-assurance.yml"
+  push:
+    branches: [main]
+    paths:
+      - "tect_runtime/mathematical_assurance.py"
+      - "tests/test_mathematical_assurance.py"
+      - "schemas/mathematical_claim.schema.json"
+      - "docs/researchos/MATHEMATICAL_ASSURANCE_GATE.md"
+      - ".github/workflows/mathematical-assurance.yml"
+permissions:
+  contents: read
+jobs:
+  mathematical-assurance:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        python: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install project and test runner
+        run: python -m pip install -e . pytest
+      - name: Run mathematical assurance contract tests
+        run: python -m pytest -q tests/test_mathematical_assurance.py
+      - name: Validate JSON Schema syntax
+        run: python -m json.tool schemas/mathematical_claim.schema.json > /dev/null
