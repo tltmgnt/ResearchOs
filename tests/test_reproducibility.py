@@ -137,3 +137,38 @@ def test_replay_timeout_is_reported(tmp_path):
     result = run_replay(spec, repository_root=tmp_path)
     assert result["disposition"] == "BLOCKED"
     assert "COMMAND_TIMEOUT" in result["blockers"]
+
+def test_exact_arithmetic_fixture_replays_identically_twice(tmp_path):
+    repo_root = Path(__file__).resolve().parents[1]
+    output = "replay-output.json"
+    expected = b'{"count":5,"product":240,"sum":19}\\n'
+    spec = {
+        "schema": SPEC_SCHEMA,
+        "run_id": "exact-arithmetic-replay",
+        "commit_sha": COMMIT,
+        "command": [
+            sys.executable, "examples/replay/deterministic_calculation.py",
+            "--input", "examples/replay/input.json", "--output", output,
+        ],
+        "working_directory": ".",
+        "seed": 17,
+        "timeout_seconds": 30,
+        "environment": {},
+        "dependency_lock": {
+            "relative_path": "requirements-replay.lock",
+            "sha256": digest((repo_root / "requirements-replay.lock").read_bytes()),
+        },
+        "inputs": [
+            {"relative_path": "examples/replay/input.json",
+             "sha256": digest((repo_root / "examples/replay/input.json").read_bytes())},
+            {"relative_path": "examples/replay/deterministic_calculation.py",
+             "sha256": digest((repo_root / "examples/replay/deterministic_calculation.py").read_bytes())},
+        ],
+        "outputs": [{"relative_path": output, "sha256": digest(expected)}],
+    }
+    first = run_replay(spec, repository_root=repo_root)
+    second = run_replay(spec, repository_root=repo_root)
+    assert first["disposition"] == second["disposition"] == "REPLAY_RECORDED"
+    assert (repo_root / output).read_bytes() == expected
+    comparison = compare_replay_records(first["record"], second["record"])
+    assert comparison["reproducible"] is True
