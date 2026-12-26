@@ -23,6 +23,8 @@ python -m unittest discover -s tests
 
 `tect_interop` adds dependency-direction conversion, declared-source lineage, an optimistic-concurrency SQLite event store, descriptive matched-study scoring, and an actual installed cross-repository demonstration. It does not authenticate source identities or perform independent research evaluations.
 
+`tect_runtime.artifact_integrity.verify_artifact` verifies actual local evidence bytes against a declared SHA-256 digest with path confinement and symlink-safe descriptor-relative access. See [artifact integrity](docs/researchos/ARTIFACT_INTEGRITY.md). A `VERIFIED` result establishes byte equality only; it does not authenticate source custody or scientific truth.
+
 The canonical pilot checks only declared source-lineage software. Select a domain repository for a scientific-domain adapter. `tect-runtime evaluate INPUT --output DIRECTORY` evaluates a supplied scenario; `tect-runtime verify DIRECTORY` replays it. A completed report can contain blocked gates and return a nonzero acceptance exit code.
 
 ## Cross-repository demonstration
