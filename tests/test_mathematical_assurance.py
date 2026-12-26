@@ -94,3 +94,23 @@ def test_malformed_search_fails_closed_without_crashing():
     item = dossier()
     item["counterexample_search"] = None
     assert not assess_mathematical_claim(item)["eligible_for_review"]
+
+def test_unhashable_enum_values_fail_closed_without_crashing():
+    malformed = []
+
+    item = dossier()
+    item["proof_obligations"][0]["status"] = ["DISCHARGED"]
+    malformed.append(item)
+
+    item = dossier()
+    item["validation"]["software_tests"] = {"PASSED": True}
+    malformed.append(item)
+
+    item = dossier("EMPIRICAL_RESULT")
+    item["class_evidence"]["independent_reproduction_status"] = ["REPRODUCED"]
+    malformed.append(item)
+
+    for candidate in malformed:
+        result = assess_mathematical_claim(candidate)
+        assert result["disposition"] == "BLOCKED"
+        assert result["eligible_for_review"] is False
