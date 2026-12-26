@@ -1,7 +1,7 @@
 name: ResearchOS artifact integrity
 on:
   pull_request:
-    branches: [main]
+    branches: [feat/mathematical-assurance-gate]
     paths:
       - "tect_runtime/artifact_integrity.py"
       - "tests/test_artifact_integrity.py"
