@@ -146,7 +146,7 @@ def test_exact_arithmetic_fixture_replays_identically_twice(tmp_path):
     shutil.copytree(repo_root / "examples", clean_root / "examples")
     shutil.copy2(repo_root / "requirements-replay.lock", clean_root / "requirements-replay.lock")
     output = "replay-output.json"
-    expected = b'{"count":5,"product":240,"sum":19}\\n'
+    expected = b'{"count":5,"product":240,"sum":19}\n'
     spec = {
         "schema": SPEC_SCHEMA,
         "run_id": "exact-arithmetic-replay",
