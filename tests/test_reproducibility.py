@@ -1,4 +1,5 @@
 import hashlib
+import shutil
 import sys
 from pathlib import Path
 
@@ -140,6 +141,10 @@ def test_replay_timeout_is_reported(tmp_path):
 
 def test_exact_arithmetic_fixture_replays_identically_twice(tmp_path):
     repo_root = Path(__file__).resolve().parents[1]
+    clean_root = tmp_path / "clean-checkout"
+    clean_root.mkdir()
+    shutil.copytree(repo_root / "examples", clean_root / "examples")
+    shutil.copy2(repo_root / "requirements-replay.lock", clean_root / "requirements-replay.lock")
     output = "replay-output.json"
     expected = b'{"count":5,"product":240,"sum":19}\\n'
     spec = {
@@ -156,19 +161,19 @@ def test_exact_arithmetic_fixture_replays_identically_twice(tmp_path):
         "environment": {},
         "dependency_lock": {
             "relative_path": "requirements-replay.lock",
-            "sha256": digest((repo_root / "requirements-replay.lock").read_bytes()),
+            "sha256": digest((clean_root / "requirements-replay.lock").read_bytes()),
         },
         "inputs": [
             {"relative_path": "examples/replay/input.json",
-             "sha256": digest((repo_root / "examples/replay/input.json").read_bytes())},
+             "sha256": digest((clean_root / "examples/replay/input.json").read_bytes())},
             {"relative_path": "examples/replay/deterministic_calculation.py",
-             "sha256": digest((repo_root / "examples/replay/deterministic_calculation.py").read_bytes())},
+             "sha256": digest((clean_root / "examples/replay/deterministic_calculation.py").read_bytes())},
         ],
         "outputs": [{"relative_path": output, "sha256": digest(expected)}],
     }
-    first = run_replay(spec, repository_root=repo_root)
-    second = run_replay(spec, repository_root=repo_root)
+    first = run_replay(spec, repository_root=clean_root)
+    second = run_replay(spec, repository_root=clean_root)
     assert first["disposition"] == second["disposition"] == "REPLAY_RECORDED"
-    assert (repo_root / output).read_bytes() == expected
+    assert (clean_root / output).read_bytes() == expected
     comparison = compare_replay_records(first["record"], second["record"])
     assert comparison["reproducible"] is True
