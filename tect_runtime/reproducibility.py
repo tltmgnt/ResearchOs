@@ -96,11 +96,14 @@ def run_replay(spec: Mapping[str, Any], *, repository_root: str | os.PathLike[st
     if not _safe_relative(cwd) and cwd != ".":
         blockers.append("WORKING_DIRECTORY_MUST_BE_RELATIVE")
     environment = spec.get("environment", {})
+    reserved_environment = {"PATH", "PYTHONHASHSEED", "LC_ALL", "LANG", "TZ"}
     if not isinstance(environment, Mapping) or any(
         not isinstance(k, str) or not re.fullmatch(r"[A-Z_][A-Z0-9_]*", k)
         or not isinstance(v, str) for k, v in environment.items()
     ):
         blockers.append("ENVIRONMENT_MUST_BE_STRING_MAPPING_WITH_UPPERCASE_KEYS")
+    elif reserved_environment.intersection(environment):
+        blockers.append("ENVIRONMENT_OVERRIDES_DETERMINISTIC_DEFAULTS")
     if blockers:
         return _blocked(blockers)
 
