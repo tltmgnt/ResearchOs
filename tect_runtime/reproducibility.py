@@ -24,16 +24,6 @@ _SHA = re.compile(r"^[0-9a-fA-F]{64}$")
 _COMMIT = re.compile(r"^[0-9a-fA-F]{40}$")
 
 
-def sha256_file(root: str | os.PathLike[str], relative_path: str) -> str:
-    """Return digest only after confined artifact verification infrastructure opens it."""
-    path = Path(root) / relative_path
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def canonical_json_digest(value: Any) -> str:
     """Hash JSON-compatible data using a stable UTF-8 canonical encoding."""
     encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
