@@ -33,8 +33,11 @@ def _canonical_digest(value: Mapping[str, Any]) -> str:
 def _path_is_confined(value: Any) -> bool:
     if not isinstance(value, str) or not value or "\\" in value or "\x00" in value:
         return False
+    raw_parts = value.split("/")
+    if any(part in ("", ".", "..") for part in raw_parts):
+        return False
     path = PurePosixPath(value)
-    return not path.is_absolute() and all(part not in ("", ".", "..") for part in path.parts)
+    return not path.is_absolute() and bool(path.parts)
 
 
 def bind_evidence_to_claim(
