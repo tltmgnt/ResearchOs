@@ -34,7 +34,7 @@ def _claim_digest_fields(value: Any, prefix: str = "") -> dict[str, str]:
             if key == "artifact_manifest":
                 continue
             path = f"{prefix}.{key}" if prefix else str(key)
-            if isinstance(key, str) and key.endswith("_sha256"):
+            if isinstance(key, str) and (key.endswith("_sha256") or key == "sha256"):
                 if _digest(child):
                     found[path] = child.lower()
             else:
