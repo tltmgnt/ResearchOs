@@ -75,7 +75,7 @@ def test_rejects_symlink_escape(tmp_path):
     result = verify_artifact(root, "external.txt", sha256(outside.read_bytes()))
 
     assert result["status"] == "UNSUPPORTED"
-    assert result["reason"] == "PATH_ESCAPES_ARTIFACT_ROOT"
+    assert result["reason"] == "SYMLINK_ARTIFACT_NOT_ALLOWED"
 
 
 def test_rejects_directories_and_special_file_types(tmp_path):
@@ -100,7 +100,7 @@ def test_invalid_digest_is_not_checked(tmp_path):
     assert result["reason"] == "INVALID_EXPECTED_SHA256"
 
 
-def test_symlink_to_file_inside_root_is_verifiable(tmp_path):
+def test_rejects_symlink_to_file_inside_root(tmp_path):
     root = tmp_path / "evidence"
     root.mkdir()
     payload = b"internal artifact"
