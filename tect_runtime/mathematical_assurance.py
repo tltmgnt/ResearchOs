@@ -5,7 +5,10 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from .artifact_integrity import verify_artifact
+
 SCHEMA = "imia.mathematical-claim/1.0"
+ARTIFACT_MANIFEST_SCHEMA = "researchos.claim-artifact-manifest/1.0"
 CLAIM_TYPES = {"COMPUTATIONAL_OBSERVATION", "EMPIRICAL_RESULT", "SYMBOLIC_IDENTITY", "FORMAL_THEOREM", "CONJECTURE"}
 SHA256 = re.compile(r"^[a-fA-F0-9]{64}$")
 
@@ -23,17 +26,129 @@ def _one_of(value: Any, choices: set[str]) -> bool:
     return isinstance(value, str) and value in choices
 
 
-def assess_mathematical_claim(claim: Mapping[str, Any]) -> dict[str, Any]:
-    """Assess dossier completeness for human review; does not prove the claim."""
+def _claim_digest_fields(value: Any, prefix: str = "") -> dict[str, str]:
+    """Collect declared artifact digests outside the manifest itself."""
+    found: dict[str, str] = {}
+    if isinstance(value, Mapping):
+        for key, child in value.items():
+            if key == "artifact_manifest":
+                continue
+            path = f"{prefix}.{key}" if prefix else str(key)
+            if isinstance(key, str) and key.endswith("_sha256"):
+                if _digest(child):
+                    found[path] = child.lower()
+            else:
+                found.update(_claim_digest_fields(child, path))
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            found.update(_claim_digest_fields(child, f"{prefix}[{index}]"))
+    return found
+
+
+def _verify_claim_artifacts(claim: Mapping[str, Any], artifact_root: Any) -> tuple[list[str], list[dict[str, Any]]]:
+    """Bind each claim digest to a manifest entry and verify its actual bytes."""
     blockers: list[str] = []
+    checks: list[dict[str, Any]] = []
+    manifest = claim.get("artifact_manifest")
+    if not isinstance(manifest, Mapping) or manifest.get("schema") != ARTIFACT_MANIFEST_SCHEMA:
+        return ["ARTIFACT_MANIFEST_MISSING_OR_INVALID"], checks
+    if not _nonempty(artifact_root):
+        return ["ARTIFACT_ROOT_REQUIRED"], checks
+    entries = manifest.get("artifacts")
+    if not isinstance(entries, list) or not entries:
+        return ["ARTIFACT_MANIFEST_EMPTY"], checks
+
+    digest_fields = _claim_digest_fields(claim)
+    bindings: dict[str, list[Mapping[str, Any]]] = {}
+    ids: set[str] = set()
+    paths: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            blockers.append("ARTIFACT_MANIFEST_ENTRY_MALFORMED")
+            continue
+        artifact_id = entry.get("artifact_id")
+        path = entry.get("relative_path")
+        digest = entry.get("sha256")
+        field = entry.get("claim_field")
+        required = entry.get("required")
+        if not _nonempty(artifact_id) or artifact_id in ids:
+            blockers.append("ARTIFACT_ID_MISSING_OR_DUPLICATED")
+        else:
+            ids.add(artifact_id)
+        if not _nonempty(path) or path in paths:
+            blockers.append("ARTIFACT_PATH_MISSING_OR_DUPLICATED")
+        else:
+            paths.add(path)
+        if not _digest(digest):
+            blockers.append("ARTIFACT_MANIFEST_DIGEST_INVALID")
+        if not isinstance(required, bool):
+            blockers.append("ARTIFACT_REQUIRED_FLAG_INVALID")
+        if field is not None:
+            if not _nonempty(field) or field not in digest_fields:
+                blockers.append("ARTIFACT_CLAIM_FIELD_UNKNOWN")
+            elif _digest(digest):
+                bindings.setdefault(field, []).append(entry)
+                if digest.lower() != digest_fields[field]:
+                    blockers.append(f"ARTIFACT_DIGEST_BINDING_MISMATCH:{field}")
+                if required is not True:
+                    blockers.append(f"CLAIM_EVIDENCE_ARTIFACT_MUST_BE_REQUIRED:{field}")
+        elif required is True:
+            # Required non-claim artifacts are still verified, but do not
+            # substitute for an explicit binding to a claim digest field.
+            pass
+
+        if _nonempty(path) and _digest(digest) and isinstance(required, bool):
+            result = verify_artifact(artifact_root, path, digest)
+            checks.append({
+                "artifact_id": artifact_id,
+                "claim_field": field,
+                "required": required,
+                "status": result["status"],
+                "reason": result["reason"],
+                "expected_sha256": result["expected_sha256"],
+                "actual_sha256": result["actual_sha256"],
+                "bytes_hashed": result["bytes_hashed"],
+                "source_authenticated": False,
+                "custody_authenticated": False,
+                "scientific_truth_asserted": False,
+            })
+            if required and result["status"] != "VERIFIED":
+                blockers.append(f"REQUIRED_ARTIFACT_{result['status']}:{artifact_id}")
+        elif required is True:
+            blockers.append("REQUIRED_ARTIFACT_RECORD_INVALID")
+
+    for field in sorted(digest_fields):
+        matches = bindings.get(field, [])
+        if len(matches) != 1:
+            blockers.append(f"CLAIM_ARTIFACT_BINDING_COUNT_INVALID:{field}")
+    return blockers, checks
+
+
+def assess_mathematical_claim(
+    claim: Mapping[str, Any],
+    *,
+    artifact_root: str | None = None,
+) -> dict[str, Any]:
+    """Assess dossier completeness and verify its declared artifact bytes.
+
+    A claim is eligible for human review only when every digest-bearing claim
+    field has exactly one required manifest binding and all required artifacts
+    verify beneath artifact_root. This does not authenticate source/custody or
+    prove mathematical or scientific truth.
+    """
+    blockers: list[str] = []
+    artifact_checks: list[dict[str, Any]] = []
     if not isinstance(claim, Mapping):
         return _result(None, ["CLAIM_NOT_MAPPING"])
     required = ("schema", "claim_id", "claim_type", "statement", "domain", "assumptions",
                 "derivation", "proof_obligations", "counterexample_search", "independent_check",
-                "validation", "provenance", "limitations", "class_evidence")
+                "validation", "provenance", "limitations", "class_evidence", "artifact_manifest")
     blockers.extend(f"MISSING_{key.upper()}" for key in required if key not in claim)
     if blockers:
         return _result(claim.get("claim_id"), blockers)
+    artifact_blockers, artifact_checks = _verify_claim_artifacts(claim, artifact_root)
+    blockers.extend(artifact_blockers)
+
     kind = claim["claim_type"]
     if claim["schema"] != SCHEMA:
         blockers.append("SCHEMA_MISMATCH")
@@ -134,17 +249,18 @@ def assess_mathematical_claim(claim: Mapping[str, Any]) -> dict[str, Any]:
         blockers.append("PROVENANCE_INCOMPLETE")
     if not isinstance(claim["limitations"], list) or any(not _nonempty(x) for x in claim["limitations"]):
         blockers.append("LIMITATIONS_MUST_BE_EXPLICIT_LIST")
-    return _result(claim.get("claim_id"), blockers)
+    return _result(claim.get("claim_id"), blockers, artifact_checks)
 
 
-def _result(claim_id: Any, blockers: list[str]) -> dict[str, Any]:
+def _result(claim_id: Any, blockers: list[str], artifact_checks: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     unique = sorted(set(blockers))
     return {
-        "schema": "mathematical-assurance-result/1.0",
+        "schema": "mathematical-assurance-result/1.1",
         "claim_id": claim_id,
         "eligible_for_review": not unique,
         "disposition": "ELIGIBLE_FOR_HUMAN_REVIEW" if not unique else "BLOCKED",
         "blockers": unique,
+        "artifact_checks": artifact_checks or [],
         "scientific_truth_asserted": False,
         "theorem_certified": False,
         "epistemic_state_mutated": False,
