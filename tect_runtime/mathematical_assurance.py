@@ -18,6 +18,11 @@ def _digest(value: Any) -> bool:
     return isinstance(value, str) and SHA256.fullmatch(value) is not None
 
 
+def _one_of(value: Any, choices: set[str]) -> bool:
+    """Check an enum-like value without hashing untrusted input."""
+    return isinstance(value, str) and value in choices
+
+
 def assess_mathematical_claim(claim: Mapping[str, Any]) -> dict[str, Any]:
     """Assess dossier completeness for human review; does not prove the claim."""
     blockers: list[str] = []
@@ -56,7 +61,7 @@ def assess_mathematical_claim(claim: Mapping[str, Any]) -> dict[str, Any]:
                 blockers.append("DUPLICATE_PROOF_OBLIGATION_ID")
             ids.add(item["id"])
             status = item.get("status")
-            if status not in {"DISCHARGED", "NOT_APPLICABLE"}:
+            if not _one_of(status, {"DISCHARGED", "NOT_APPLICABLE"}):
                 blockers.append(f"UNRESOLVED_PROOF_OBLIGATION:{item['id']}")
             elif status == "NOT_APPLICABLE" and not _nonempty(item.get("rationale")):
                 blockers.append(f"NOT_APPLICABLE_WITHOUT_RATIONALE:{item['id']}")
@@ -80,7 +85,7 @@ def assess_mathematical_claim(claim: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(validation, Mapping):
         blockers.append("VALIDATION_RECORD_MALFORMED")
     else:
-        if validation.get("software_tests") not in {"PASSED", "NOT_APPLICABLE"}:
+        if not _one_of(validation.get("software_tests"), {"PASSED", "NOT_APPLICABLE"}):
             blockers.append("SOFTWARE_TESTS_NOT_PASSED")
         if validation.get("mathematical_review") != "PASSED":
             blockers.append("MATHEMATICAL_REVIEW_NOT_PASSED")
@@ -106,7 +111,7 @@ def assess_mathematical_claim(claim: Mapping[str, Any]) -> dict[str, Any]:
             for key in ("estimand", "design", "uncertainty", "controls", "sensitivity_analysis"):
                 if not _nonempty(evidence.get(key)):
                     blockers.append(f"EMPIRICAL_EVIDENCE_MISSING_{key.upper()}")
-            if evidence.get("independent_reproduction_status") not in {"PLAN_RECORDED", "REPRODUCED"}:
+            if not _one_of(evidence.get("independent_reproduction_status"), {"PLAN_RECORDED", "REPRODUCED"}):
                 blockers.append("INDEPENDENT_REPRODUCTION_NOT_DOCUMENTED")
         elif kind == "SYMBOLIC_IDENTITY":
             if not _nonempty(evidence.get("exact_expression")):
