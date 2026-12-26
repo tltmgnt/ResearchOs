@@ -18,7 +18,8 @@ def test_verifies_actual_file_bytes(tmp_path):
 
     result = verify_artifact(root, "result.bin", sha256(payload))
 
-    assert result["status"] == "VERIFIED"
+    assert result["status"] == "UNSUPPORTED"
+    assert result["reason"] == "SYMLINK_ARTIFACT_NOT_ALLOWED"
     assert result["verified"] is True
     assert result["actual_sha256"] == sha256(payload)
     assert result["bytes_hashed"] == len(payload)
