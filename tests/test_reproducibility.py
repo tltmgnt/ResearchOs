@@ -97,12 +97,16 @@ def test_invalid_command_and_commit_are_rejected(tmp_path):
     assert "FULL_COMMIT_SHA_REQUIRED" in result["blockers"]
 
 
-def test_command_is_not_run_through_shell(tmp_path):
+def test_shell_metacharacters_are_passed_as_literal_arguments(tmp_path):
     marker = tmp_path / "shell-marker"
-    spec = make_spec(tmp_path, command=["sh", "-c", f"echo bad > {marker}"])
+    literal = f"$(touch {marker})"
+    spec = make_spec(tmp_path, command=[
+        sys.executable, "-c", "import sys; print(sys.argv[1])", literal,
+    ])
+    spec["outputs"] = []
     result = run_replay(spec, repository_root=tmp_path)
-    # The runner accepts an explicit argv, but does not enable shell expansion.
-    assert result["disposition"] == "REPLAY_FAILED"
+    assert result["disposition"] == "REPLAY_RECORDED"
+    assert literal in result["stdout"]
     assert not marker.exists()
 
 
