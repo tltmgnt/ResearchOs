@@ -51,11 +51,15 @@ def verify_artifact(
     try:
         root = Path(artifact_root).resolve(strict=True)
         candidate = (root / supplied).resolve(strict=True)
-        candidate.relative_to(root)
     except FileNotFoundError:
         return _result("UNAVAILABLE", reason="ARTIFACT_NOT_FOUND")
     except (OSError, RuntimeError, ValueError):
         return _result("UNAVAILABLE", reason="ARTIFACT_ROOT_OR_PATH_UNAVAILABLE")
+
+    try:
+        candidate.relative_to(root)
+    except ValueError:
+        return _result("UNSUPPORTED", reason="PATH_ESCAPES_ARTIFACT_ROOT")
 
     try:
         flags = os.O_RDONLY
