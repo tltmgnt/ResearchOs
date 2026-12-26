@@ -55,3 +55,8 @@ agreement and scoped advisory decisions. Includes synthetic tests and a proposed
 blinded pilot; independent empirical validation and live controller integration
 remain outstanding.
 <!-- pea-assurance:end -->
+
+
+### Reproducible execution
+
+ResearchOS includes a fail-closed command replay recorder and pinned clean-environment CI fixture. See [`docs/researchos/CLEAN_ENVIRONMENT_REPLAY.md`](docs/researchos/CLEAN_ENVIRONMENT_REPLAY.md) for input/lock/output hashing, deterministic execution metadata, replay comparison, evidence artifacts, and explicit non-sandbox/non-scientific-truth boundaries.
