@@ -20,7 +20,7 @@ if result["status"] != "VERIFIED":
 
 ## Claim dossier integration
 
-`assess_mathematical_claim` now requires a versioned `artifact_manifest` and an explicit local `artifact_root`. Each digest-bearing claim field (for example, `derivation.artifact_sha256`, `independent_check.artifact_sha256`, and computational protocol/input/output digests) must have exactly one required manifest entry.
+`assess_mathematical_claim` now requires a versioned `artifact_manifest` and an explicit local `artifact_root`. Each digest-bearing claim field (for example, `derivation.artifact_sha256`, `independent_check.artifact_sha256`, `provenance[0].sha256`, and computational protocol/input/output digests) must have exactly one required manifest entry.
 
 Manifest shape:
 
