@@ -177,3 +177,10 @@ def test_exact_arithmetic_fixture_replays_identically_twice(tmp_path):
     assert (clean_root / output).read_bytes() == expected
     comparison = compare_replay_records(first["record"], second["record"])
     assert comparison["reproducible"] is True
+
+def test_reserved_deterministic_environment_cannot_be_overridden(tmp_path):
+    spec = make_spec(tmp_path)
+    spec["environment"]["PYTHONHASHSEED"] = "random"
+    result = run_replay(spec, repository_root=tmp_path)
+    assert result["disposition"] == "BLOCKED"
+    assert "ENVIRONMENT_OVERRIDES_DETERMINISTIC_DEFAULTS" in result["blockers"]
