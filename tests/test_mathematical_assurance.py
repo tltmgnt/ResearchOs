@@ -50,7 +50,7 @@ def with_artifact_manifest(claim, root: Path):
                 if key == "artifact_manifest":
                     continue
                 field = f"{prefix}.{key}" if prefix else key
-                if key.endswith("_sha256") and isinstance(child, str):
+                if (key.endswith("_sha256") or key == "sha256") and isinstance(child, str):
                     entries.append((field, child))
                 else:
                     visit(child, field)
