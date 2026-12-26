@@ -1,0 +1,38 @@
+name: ResearchOS artifact integrity
+on:
+  pull_request:
+    branches: [feat/mathematical-assurance-gate]
+    paths:
+      - "tect_runtime/artifact_integrity.py"
+      - "tests/test_artifact_integrity.py"
+      - "docs/researchos/ARTIFACT_INTEGRITY.md"
+      - ".github/workflows/artifact-integrity.yml"
+  push:
+    branches: [main]
+    paths:
+      - "tect_runtime/artifact_integrity.py"
+      - "tests/test_artifact_integrity.py"
+      - "docs/researchos/ARTIFACT_INTEGRITY.md"
+      - ".github/workflows/artifact-integrity.yml"
+permissions:
+  contents: read
+jobs:
+  artifact-integrity:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install project and test runner
+        run: python -m pip install -e . pytest
+      - name: Run artifact integrity security tests
+        run: python -m pytest -q tests/test_artifact_integrity.py
+      - name: Compile runtime module
+        run: python -m py_compile tect_runtime/artifact_integrity.py
