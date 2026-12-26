@@ -79,3 +79,27 @@ def test_rejects_malformed_and_missing_records():
     result = bind_evidence_to_claim({}, {}, {}, {})
     assert result["disposition"] == "BLOCKED"
     assert result["eligible_for_tect_review"] is False
+
+
+def test_end_to_end_with_actual_artifact_verifier(tmp_path):
+    from tect_runtime.artifact_integrity import verify_artifact
+
+    claim, experiment, artifact, _ = records()
+    payload = b"experiment output"
+    root = tmp_path / "evidence"
+    root.mkdir()
+    target = root / artifact["relative_path"]
+    target.parent.mkdir()
+    target.write_bytes(payload)
+    verification = verify_artifact(root, artifact["relative_path"], artifact["sha256"])
+    result = bind_evidence_to_claim(claim, experiment, artifact, verification)
+    assert result["disposition"] == "BOUND"
+    assert result["bytes_hashed"] == len(payload)
+
+
+def test_rejects_dot_and_empty_path_components():
+    claim, experiment, artifact, verification = records()
+    for path in (".", "run-1/./result.bin", "run-1//result.bin"):
+        artifact["relative_path"] = path
+        result = bind_evidence_to_claim(claim, experiment, artifact, verification)
+        assert "ARTIFACT_PATH_NOT_CONFINED" in result["blockers"]
