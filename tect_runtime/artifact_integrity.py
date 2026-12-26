@@ -5,6 +5,7 @@ It does not authenticate the source, prove custody, or establish scientific trut
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
 import re
@@ -21,19 +22,15 @@ def verify_artifact(
     relative_path: str | os.PathLike[str],
     expected_sha256: str,
 ) -> dict[str, Any]:
-    """Hash the actual bytes of an artifact beneath *artifact_root*.
+    """Hash actual bytes beneath *artifact_root* using descriptor-relative access.
 
-    Symlinks are resolved before access and the resolved target must remain
-    beneath the resolved root. The final open uses O_NOFOLLOW where supported.
-    Absolute paths, traversal, directories, special files, and malformed
-    expected digests fail closed.
+    Symlinks are rejected at every path component. Descriptor-relative opens
+    with O_NOFOLLOW prevent path traversal and avoid resolving a path and then
+    reopening it through a replaceable symlink. Platforms without the required
+    safe-open primitives return UNSUPPORTED rather than weakening confinement.
 
-    Status values:
-      VERIFIED      actual bytes match expected SHA-256
-      MISMATCH      actual bytes do not match expected SHA-256
-      UNAVAILABLE   root or artifact cannot be accessed
-      UNSUPPORTED   path/type/digest is not supported by this local verifier
-      NOT_CHECKED   reserved for callers that intentionally did not verify
+    Status values: VERIFIED, MISMATCH, UNAVAILABLE, UNSUPPORTED, NOT_CHECKED.
+    NOT_CHECKED is reserved for callers that intentionally skip verification.
     """
     if not isinstance(expected_sha256, str) or not _SHA256.fullmatch(expected_sha256):
         return _result("UNSUPPORTED", reason="INVALID_EXPECTED_SHA256")
@@ -44,42 +41,66 @@ def verify_artifact(
         return _result("UNSUPPORTED", reason="INVALID_RELATIVE_PATH")
 
     if not str(relative_path) or supplied.is_absolute() or any(
-        part == ".." for part in supplied.parts
+        part in {"..", ""} for part in supplied.parts
     ):
         return _result("UNSUPPORTED", reason="PATH_MUST_BE_RELATIVE_AND_CONFINED")
+    parts = supplied.parts
+    if not parts or any(part == "." for part in parts):
+        return _result("UNSUPPORTED", reason="INVALID_RELATIVE_PATH")
+
+    if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY") or os.open not in os.supports_dir_fd:
+        return _result("UNSUPPORTED", reason="SAFE_DESCRIPTOR_RELATIVE_OPEN_UNSUPPORTED")
 
     try:
         root = Path(artifact_root).resolve(strict=True)
-        candidate = (root / supplied).resolve(strict=True)
+        root_fd = os.open(str(root), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except FileNotFoundError:
-        return _result("UNAVAILABLE", reason="ARTIFACT_NOT_FOUND")
-    except (OSError, RuntimeError, ValueError):
-        return _result("UNAVAILABLE", reason="ARTIFACT_ROOT_OR_PATH_UNAVAILABLE")
+        return _result("UNAVAILABLE", reason="ARTIFACT_ROOT_NOT_FOUND")
+    except (OSError, RuntimeError, TypeError, ValueError):
+        return _result("UNAVAILABLE", reason="ARTIFACT_ROOT_UNAVAILABLE")
 
+    current_fd = root_fd
+    owned_directory_fd = False
+    artifact_fd: int | None = None
     try:
-        candidate.relative_to(root)
-    except ValueError:
-        return _result("UNSUPPORTED", reason="PATH_ESCAPES_ARTIFACT_ROOT")
+        for component in parts[:-1]:
+            try:
+                next_fd = os.open(
+                    component,
+                    os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                    dir_fd=current_fd,
+                )
+            except OSError as exc:
+                if exc.errno == errno.ELOOP:
+                    return _result("UNSUPPORTED", reason="SYMLINK_COMPONENT_NOT_ALLOWED")
+                if exc.errno in {errno.ENOENT, errno.ENOTDIR}:
+                    return _result("UNAVAILABLE", reason="ARTIFACT_PATH_UNAVAILABLE")
+                return _result("UNAVAILABLE", reason="ARTIFACT_PATH_CANNOT_BE_OPENED")
+            if owned_directory_fd:
+                os.close(current_fd)
+            current_fd = next_fd
+            owned_directory_fd = True
 
-    try:
-        flags = os.O_RDONLY
-        if hasattr(os, "O_BINARY"):
-            flags |= os.O_BINARY
-        if hasattr(os, "O_NOFOLLOW"):
-            flags |= os.O_NOFOLLOW
-        fd = os.open(str(candidate), flags)
-    except FileNotFoundError:
-        return _result("UNAVAILABLE", reason="ARTIFACT_NOT_FOUND")
-    except (OSError, ValueError):
-        return _result("UNAVAILABLE", reason="ARTIFACT_CANNOT_BE_OPENED")
+        try:
+            artifact_fd = os.open(
+                parts[-1],
+                os.O_RDONLY | os.O_NOFOLLOW,
+                dir_fd=current_fd,
+            )
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                return _result("UNSUPPORTED", reason="SYMLINK_ARTIFACT_NOT_ALLOWED")
+            if exc.errno in {errno.ENOENT, errno.ENOTDIR}:
+                return _result("UNAVAILABLE", reason="ARTIFACT_NOT_FOUND")
+            return _result("UNAVAILABLE", reason="ARTIFACT_CANNOT_BE_OPENED")
 
-    try:
-        metadata = os.fstat(fd)
+        metadata = os.fstat(artifact_fd)
         if not stat.S_ISREG(metadata.st_mode):
             return _result("UNSUPPORTED", reason="ARTIFACT_MUST_BE_A_REGULAR_FILE")
+
         digest = hashlib.sha256()
         while True:
-            chunk = os.read(fd, _CHUNK_SIZE)
+            chunk = os.read(artifact_fd, _CHUNK_SIZE)
             if not chunk:
                 break
             digest.update(chunk)
@@ -87,7 +108,11 @@ def verify_artifact(
     except OSError:
         return _result("UNAVAILABLE", reason="ARTIFACT_READ_FAILED")
     finally:
-        os.close(fd)
+        if artifact_fd is not None:
+            os.close(artifact_fd)
+        if owned_directory_fd:
+            os.close(current_fd)
+        os.close(root_fd)
 
     expected = expected_sha256.lower()
     status = "VERIFIED" if actual == expected else "MISMATCH"
